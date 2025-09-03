@@ -1,7 +1,56 @@
+import { useState, useEffect } from "react";
 import { Users, Clock, BookOpen, TrendingUp } from "lucide-react";
 import { StatCard } from "@/components/StatCard";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Dashboard() {
+  const [stats, setStats] = useState({
+    totalStudents: 0,
+    presentToday: 0,
+    totalSubjects: 0,
+    averageAttendance: 0
+  });
+
+  useEffect(() => {
+    fetchDashboardStats();
+  }, []);
+
+  const fetchDashboardStats = async () => {
+    try {
+      // Fetch total students
+      const { count: studentsCount } = await supabase
+        .from('students')
+        .select('*', { count: 'exact', head: true })
+        .eq('is_active', true);
+
+      // Fetch today's attendance
+      const today = new Date().toISOString().split('T')[0];
+      const { data: todayAttendance } = await supabase
+        .from('attendance')
+        .select('status')
+        .eq('attendance_date', today);
+
+      const presentToday = todayAttendance?.filter(a => a.status === 'present' || a.status === 'late').length || 0;
+
+      // Fetch total subjects
+      const { count: subjectsCount } = await supabase
+        .from('subjects')
+        .select('*', { count: 'exact', head: true })
+        .eq('is_active', true);
+
+      // Calculate average attendance (simple calculation)
+      const averageAttendance = studentsCount ? Math.round((presentToday / studentsCount) * 100) : 0;
+
+      setStats({
+        totalStudents: studentsCount || 0,
+        presentToday,
+        totalSubjects: subjectsCount || 0,
+        averageAttendance
+      });
+    } catch (error) {
+      console.error('Error fetching dashboard stats:', error);
+    }
+  };
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -16,28 +65,28 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
           title="Total Students"
-          value="156"
+          value={stats.totalStudents.toString()}
           subtitle="Active students"
           icon={Users}
           trend={{ value: 8, isPositive: true }}
         />
         <StatCard
           title="Present Today"
-          value="142"
-          subtitle="91% attendance"
+          value={stats.presentToday.toString()}
+          subtitle={`${stats.averageAttendance}% attendance`}
           icon={Clock}
           trend={{ value: 3, isPositive: true }}
         />
         <StatCard
           title="Total Subjects"
-          value="28"
+          value={stats.totalSubjects.toString()}
           subtitle="Active courses"
           icon={BookOpen}
         />
         <StatCard
           title="Average Attendance"
-          value="89%"
-          subtitle="This semester"
+          value={`${stats.averageAttendance}%`}
+          subtitle="Today"
           icon={TrendingUp}
           trend={{ value: 2, isPositive: true }}
         />

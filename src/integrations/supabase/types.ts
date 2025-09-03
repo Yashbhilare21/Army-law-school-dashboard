@@ -14,7 +14,207 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      attendance: {
+        Row: {
+          attendance_date: string
+          created_at: string
+          id: string
+          marked_at: string | null
+          marked_by: string | null
+          notes: string | null
+          status: Database["public"]["Enums"]["attendance_status"]
+          student_id: string | null
+          subject_id: string | null
+          timetable_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          attendance_date: string
+          created_at?: string
+          id?: string
+          marked_at?: string | null
+          marked_by?: string | null
+          notes?: string | null
+          status: Database["public"]["Enums"]["attendance_status"]
+          student_id?: string | null
+          subject_id?: string | null
+          timetable_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attendance_date?: string
+          created_at?: string
+          id?: string
+          marked_at?: string | null
+          marked_by?: string | null
+          notes?: string | null
+          status?: Database["public"]["Enums"]["attendance_status"]
+          student_id?: string | null
+          subject_id?: string | null
+          timetable_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_timetable_id_fkey"
+            columns: ["timetable_id"]
+            isOneToOne: false
+            referencedRelation: "timetable"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      students: {
+        Row: {
+          course: string | null
+          created_at: string
+          email: string | null
+          enrollment_date: string | null
+          id: string
+          is_active: boolean | null
+          name: string
+          phone: string | null
+          section: string | null
+          semester: number | null
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          course?: string | null
+          created_at?: string
+          email?: string | null
+          enrollment_date?: string | null
+          id?: string
+          is_active?: boolean | null
+          name: string
+          phone?: string | null
+          section?: string | null
+          semester?: number | null
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          course?: string | null
+          created_at?: string
+          email?: string | null
+          enrollment_date?: string | null
+          id?: string
+          is_active?: boolean | null
+          name?: string
+          phone?: string | null
+          section?: string | null
+          semester?: number | null
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      subjects: {
+        Row: {
+          course: string | null
+          created_at: string
+          credits: number | null
+          id: string
+          is_active: boolean | null
+          semester: number | null
+          subject_code: string
+          subject_name: string
+          updated_at: string
+        }
+        Insert: {
+          course?: string | null
+          created_at?: string
+          credits?: number | null
+          id?: string
+          is_active?: boolean | null
+          semester?: number | null
+          subject_code: string
+          subject_name: string
+          updated_at?: string
+        }
+        Update: {
+          course?: string | null
+          created_at?: string
+          credits?: number | null
+          id?: string
+          is_active?: boolean | null
+          semester?: number | null
+          subject_code?: string
+          subject_name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      timetable: {
+        Row: {
+          class_type: Database["public"]["Enums"]["class_type"] | null
+          course: string | null
+          created_at: string
+          day_of_week: number | null
+          end_time: string
+          id: string
+          is_active: boolean | null
+          room_number: string | null
+          section: string | null
+          semester: number | null
+          start_time: string
+          subject_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          class_type?: Database["public"]["Enums"]["class_type"] | null
+          course?: string | null
+          created_at?: string
+          day_of_week?: number | null
+          end_time: string
+          id?: string
+          is_active?: boolean | null
+          room_number?: string | null
+          section?: string | null
+          semester?: number | null
+          start_time: string
+          subject_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          class_type?: Database["public"]["Enums"]["class_type"] | null
+          course?: string | null
+          created_at?: string
+          day_of_week?: number | null
+          end_time?: string
+          id?: string
+          is_active?: boolean | null
+          room_number?: string | null
+          section?: string | null
+          semester?: number | null
+          start_time?: string
+          subject_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -23,7 +223,8 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      attendance_status: "present" | "absent" | "late"
+      class_type: "lecture" | "practical" | "tutorial" | "exam"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +351,9 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      attendance_status: ["present", "absent", "late"],
+      class_type: ["lecture", "practical", "tutorial", "exam"],
+    },
   },
 } as const

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Search, Filter, Download, Eye, MoreVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,28 +18,25 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
 
-// Sample data based on the uploaded images
-const studentsData = [
-  { id: "18", name: "Harsh", department: "Department", punches: 2, year: "3rd", lastSeen: "12:20" },
-  { id: "220002", name: "Aditya", department: "Department", punches: 1, year: "3rd", lastSeen: "09:26" },
-  { id: "220003", name: "Aditya", department: "Department", punches: 1, year: "3rd", lastSeen: "13:18" },
-  { id: "220005", name: "Akanksha", department: "Department", punches: 2, year: "3rd", lastSeen: "10:22" },
-  { id: "220008", name: "Anjum", department: "Department", punches: 2, year: "3rd", lastSeen: "08:44" },
-  { id: "220011", name: "Bharati", department: "Department", punches: 2, year: "3rd", lastSeen: "08:44" },
-  { id: "220016", name: "Dona", department: "Department", punches: 3, year: "3rd", lastSeen: "09:23" },
-  { id: "220018", name: "Geethu", department: "Department", punches: 1, year: "3rd", lastSeen: "11:28" },
-  { id: "220022", name: "Kamakshi", department: "Department", punches: 2, year: "4th", lastSeen: "08:48" },
-  { id: "220023", name: "Kumari", department: "Department", punches: 2, year: "4th", lastSeen: "08:40" },
-  { id: "220024", name: "Lalita", department: "Department", punches: 3, year: "4th", lastSeen: "10:16" },
-  { id: "220026", name: "Muskan", department: "Department", punches: 2, year: "4th", lastSeen: "10:16" },
-  { id: "220027", name: "Neha", department: "Department", punches: 2, year: "4th", lastSeen: "08:33" },
-  { id: "220028", name: "Nikhil", department: "Department", punches: 3, year: "4th", lastSeen: "08:36" },
-  { id: "220041", name: "Reshmi", department: "Department", punches: 7, year: "5th", lastSeen: "08:38" },
-  { id: "230001", name: "AARYAN", department: "Department", punches: 1, year: "5th", lastSeen: "08:40" },
-  { id: "230003", name: "AASHI", department: "Department", punches: 4, year: "5th", lastSeen: "08:38" },
-  { id: "230005", name: "AKANKSHA", department: "Department", punches: 3, year: "5th", lastSeen: "10:36" },
-];
+interface Student {
+  id: string;
+  student_id: string;
+  name: string;
+  email?: string;
+  course: string;
+  semester: number;
+  section: string;
+  is_active: boolean;
+}
+
+interface AttendanceRecord {
+  student_id: string;
+  attendance_date: string;
+  status: 'present' | 'absent' | 'late';
+}
 
 const currentSchedule = {
   "8:30-9:20": "Law of Crimes - Ms. Anurita Yadav",
@@ -50,26 +47,82 @@ const currentSchedule = {
 };
 
 export default function Students() {
+  const [students, setStudents] = useState<Student[]>([]);
+  const [todayAttendance, setTodayAttendance] = useState<AttendanceRecord[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedYear, setSelectedYear] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
 
-  const filteredStudents = studentsData.filter(student => {
+  useEffect(() => {
+    fetchStudents();
+    fetchTodayAttendance();
+  }, []);
+
+  const fetchStudents = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('students')
+        .select('*')
+        .eq('is_active', true)
+        .order('name');
+
+      if (error) throw error;
+      setStudents(data || []);
+    } catch (error) {
+      console.error('Error fetching students:', error);
+      toast({
+        title: "Error",
+        description: "Failed to fetch students",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchTodayAttendance = async () => {
+    const today = new Date().toISOString().split('T')[0];
+    try {
+      const { data, error } = await supabase
+        .from('attendance')
+        .select('student_id, attendance_date, status')
+        .eq('attendance_date', today);
+
+      if (error) throw error;
+      setTodayAttendance(data || []);
+    } catch (error) {
+      console.error('Error fetching attendance:', error);
+    }
+  };
+
+  const filteredStudents = students.filter(student => {
     const matchesSearch = student.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         student.id.includes(searchTerm);
-    const matchesYear = selectedYear === "all" || student.year === selectedYear;
+                         student.student_id.includes(searchTerm);
+    const matchesYear = selectedYear === "all" || student.semester.toString() === selectedYear;
     return matchesSearch && matchesYear;
   });
 
-  const getAttendanceStatus = (punches: number) => {
-    if (punches >= 3) return { status: "Excellent", color: "bg-success" };
-    if (punches >= 2) return { status: "Good", color: "bg-primary" };
-    if (punches >= 1) return { status: "Present", color: "bg-warning" };
-    return { status: "Absent", color: "bg-destructive" };
+  const getAttendanceStatus = (studentId: string) => {
+    const attendance = todayAttendance.find(a => a.student_id === studentId);
+    if (!attendance) return { status: "Not Marked", color: "bg-muted" };
+    
+    switch (attendance.status) {
+      case 'present':
+        return { status: "Present", color: "bg-success" };
+      case 'late':
+        return { status: "Late", color: "bg-warning" };
+      case 'absent':
+        return { status: "Absent", color: "bg-destructive" };
+      default:
+        return { status: "Not Marked", color: "bg-muted" };
+    }
   };
 
-  const getCurrentSubject = (time: string) => {
-    const currentHour = parseInt(time.split(":")[0]);
-    const currentMin = parseInt(time.split(":")[1]);
+  const getCurrentSubject = () => {
+    const now = new Date();
+    const currentHour = now.getHours();
+    const currentMin = now.getMinutes();
     
     if (currentHour === 8 || (currentHour === 9 && currentMin < 20)) return "Law of Crimes";
     if (currentHour === 9 || (currentHour === 10 && currentMin < 10)) return "Family Law";
@@ -78,6 +131,19 @@ export default function Students() {
     if (currentHour === 12) return "Optional Subjects";
     return "Break Time";
   };
+
+  if (loading) {
+    return (
+      <div className="p-6 space-y-6">
+        <div className="flex items-center justify-center h-64">
+          <div className="text-center">
+            <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+            <p className="text-muted-foreground">Loading students...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -127,10 +193,12 @@ export default function Students() {
         </div>
         <Tabs value={selectedYear} onValueChange={setSelectedYear}>
           <TabsList>
-            <TabsTrigger value="all">All Years</TabsTrigger>
-            <TabsTrigger value="3rd">3rd Year</TabsTrigger>
-            <TabsTrigger value="4th">4th Year</TabsTrigger>
-            <TabsTrigger value="5th">5th Year</TabsTrigger>
+            <TabsTrigger value="all">All Semesters</TabsTrigger>
+            <TabsTrigger value="1">Semester 1</TabsTrigger>
+            <TabsTrigger value="2">Semester 2</TabsTrigger>
+            <TabsTrigger value="3">Semester 3</TabsTrigger>
+            <TabsTrigger value="4">Semester 4</TabsTrigger>
+            <TabsTrigger value="5">Semester 5</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -142,42 +210,37 @@ export default function Students() {
             <TableRow>
               <TableHead>Student ID</TableHead>
               <TableHead>Name</TableHead>
-              <TableHead>Year</TableHead>
-              <TableHead>Total Punches</TableHead>
-              <TableHead>Attendance Status</TableHead>
-              <TableHead>Last Seen</TableHead>
+              <TableHead>Course</TableHead>
+              <TableHead>Semester</TableHead>
+              <TableHead>Section</TableHead>
+              <TableHead>Today's Status</TableHead>
               <TableHead>Current Subject</TableHead>
               <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredStudents.map((student) => {
-              const attendance = getAttendanceStatus(student.punches);
-              const currentSubject = getCurrentSubject(student.lastSeen);
+              const attendanceStatus = getAttendanceStatus(student.id);
+              const currentSubject = getCurrentSubject();
               
               return (
                 <TableRow key={student.id}>
-                  <TableCell className="font-medium">{student.id}</TableCell>
+                  <TableCell className="font-medium">{student.student_id}</TableCell>
                   <TableCell>{student.name}</TableCell>
                   <TableCell>
-                    <Badge variant="outline">{student.year} Year</Badge>
+                    <Badge variant="outline">{student.course}</Badge>
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">{student.punches}</span>
-                      <div className="flex gap-1">
-                        {Array.from({ length: Math.min(student.punches, 5) }).map((_, i) => (
-                          <div key={i} className="w-2 h-2 bg-primary rounded-full"></div>
-                        ))}
-                      </div>
-                    </div>
+                    <Badge variant="outline">Semester {student.semester}</Badge>
                   </TableCell>
                   <TableCell>
-                    <Badge className={`${attendance.color} text-white`}>
-                      {attendance.status}
+                    <Badge variant="outline">{student.section}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Badge className={`${attendanceStatus.color} text-white`}>
+                      {attendanceStatus.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-mono">{student.lastSeen}</TableCell>
                   <TableCell>
                     <span className="text-sm bg-accent/50 px-2 py-1 rounded">
                       {currentSubject}
@@ -213,21 +276,30 @@ export default function Students() {
         </div>
         <div className="academic-card p-4 text-center">
           <p className="text-2xl font-bold text-success">
-            {filteredStudents.filter(s => s.punches >= 2).length}
+            {filteredStudents.filter(s => {
+              const status = getAttendanceStatus(s.id);
+              return status.status === "Present";
+            }).length}
           </p>
           <p className="text-muted-foreground text-sm">Present Today</p>
         </div>
         <div className="academic-card p-4 text-center">
           <p className="text-2xl font-bold text-warning">
-            {filteredStudents.filter(s => s.punches === 1).length}
+            {filteredStudents.filter(s => {
+              const status = getAttendanceStatus(s.id);
+              return status.status === "Late";
+            }).length}
           </p>
-          <p className="text-muted-foreground text-sm">Partially Present</p>
+          <p className="text-muted-foreground text-sm">Late Today</p>
         </div>
         <div className="academic-card p-4 text-center">
           <p className="text-2xl font-bold text-destructive">
-            {filteredStudents.filter(s => s.punches === 0).length}
+            {filteredStudents.filter(s => {
+              const status = getAttendanceStatus(s.id);
+              return status.status === "Absent";
+            }).length}
           </p>
-          <p className="text-muted-foreground text-sm">Absent</p>
+          <p className="text-muted-foreground text-sm">Absent Today</p>
         </div>
       </div>
     </div>

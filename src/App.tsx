@@ -8,6 +8,8 @@ import { AdminLayout } from "./components/AdminLayout";
 import Dashboard from "./pages/admin/Dashboard";
 import Students from "./pages/admin/Students";
 import Timetable from "./pages/admin/Timetable";
+import Attendance from "./pages/admin/Attendance";
+import Reports from "./pages/admin/Reports";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -25,8 +27,8 @@ const App = () => (
             <Route index element={<Dashboard />} />
             <Route path="students" element={<Students />} />
             <Route path="timetable" element={<Timetable />} />
-            <Route path="attendance" element={<Dashboard />} />
-            <Route path="reports" element={<Dashboard />} />
+            <Route path="attendance" element={<Attendance />} />
+            <Route path="reports" element={<Reports />} />
             <Route path="settings" element={<Dashboard />} />
           </Route>
           <Route path="*" element={<NotFound />} />
