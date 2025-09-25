@@ -1,125 +1,133 @@
--- ***************************************************************
--- BULK DATA INSERTION SCRIPT (30 Students, 15 Timetable, 100 Attendance)
--- This script APPENDS new data to the existing tables.
--- ***************************************************************
+-- Create enum for attendance status
+CREATE TYPE public.attendance_status AS ENUM ('present', 'absent', 'late');
 
--- 1. INSERT 30 NEW STUDENTS (Starting from ALC013)
+-- Create enum for class types
+CREATE TYPE public.class_type AS ENUM ('lecture', 'practical', 'tutorial', 'exam');
 
-INSERT INTO public.students (student_id, name, email, course, semester, section)
-SELECT
-    'ALC' || LPAD((row_number() over () + 12)::text, 3, '0') AS student_id,
-    'Cadet ' || chr(65 + (RANDOM() * 25)::int) || chr(97 + (RANDOM() * 25)::int) || chr(97 + (RANDOM() * 25)::int) || ' ' || chr(65 + (RANDOM() * 25)::int) || chr(97 + (RANDOM() * 25)::int) || 'son' AS name,
-    'cadet' || (row_number() over () + 12)::text || '@armylaw.edu' AS email,
-    CASE
-        WHEN (row_number() over ()) % 3 = 0 THEN 'Military Studies'
-        ELSE 'LLB'
-    END AS course,
-    CASE
-        WHEN (row_number() over ()) % 3 = 0 THEN 1
-        WHEN (row_number() over ()) % 3 = 1 THEN 1
-        ELSE 2
-    END AS semester,
-    CASE
-        WHEN (row_number() over ()) % 4 = 0 THEN 'A'
-        WHEN (row_number() over ()) % 4 = 1 THEN 'B'
-        WHEN (row_number() over ()) % 4 = 2 THEN 'C'
-        ELSE 'D' -- Introducing a new section D for LLB
-    END AS section
-FROM generate_series(1, 30); -- Generates 30 rows
+-- Create students table
+CREATE TABLE public.students (
+    id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    student_id VARCHAR(50) UNIQUE NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) UNIQUE,
+    phone VARCHAR(20),
+    course VARCHAR(100),
+    semester INTEGER,
+    section VARCHAR(10),
+    enrollment_date DATE DEFAULT CURRENT_DATE,
+    is_active BOOLEAN DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
 
+-- Create subjects table
+CREATE TABLE public.subjects (
+    id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    subject_code VARCHAR(20) UNIQUE NOT NULL,
+    subject_name VARCHAR(255) NOT NULL,
+    credits INTEGER DEFAULT 1,
+    course VARCHAR(100),
+    semester INTEGER,
+    is_active BOOLEAN DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
 
--- 2. INSERT 15 NEW TIMETABLE SLOTS
+-- Create timetable table
+CREATE TABLE public.timetable (
+    id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    subject_id UUID REFERENCES public.subjects(id) ON DELETE CASCADE,
+    day_of_week INTEGER CHECK (day_of_week >= 0 AND day_of_week <= 6), -- 0=Sunday, 6=Saturday
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    class_type public.class_type DEFAULT 'lecture',
+    room_number VARCHAR(50),
+    course VARCHAR(100),
+    semester INTEGER,
+    section VARCHAR(10),
+    is_active BOOLEAN DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
 
-WITH s_subjects AS (
-    -- Retrieve IDs of all existing subjects
-    SELECT id, subject_code, course, semester FROM public.subjects
-)
-INSERT INTO public.timetable (subject_id, day_of_week, start_time, end_time, class_type, room_number, course, semester, section)
-SELECT * FROM (
-    -- Batch 1: Lectures
-    SELECT s.id, 5, '10:00', '11:30', 'lecture'::public.class_type, 'LH-4', s.course, s.semester, 'A' FROM s_subjects s WHERE s.subject_code = 'LAW202' -- Corporate Law Lecture A
-    UNION ALL
-    SELECT s.id, 5, '10:00', '11:30', 'lecture'::public.class_type, 'LH-4', s.course, s.semester, 'B' FROM s_subjects s WHERE s.subject_code = 'LAW202' -- Corporate Law Lecture B
-    UNION ALL
-    SELECT s.id, 1, '14:00', '16:00', 'lecture'::public.class_type, 'MH-2', s.course, s.semester, 'C' FROM s_subjects s WHERE s.subject_code = 'MIL201' -- Advanced Counter-Insurgency Lecture C
+-- Create attendance table
+CREATE TABLE public.attendance (
+    id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    student_id UUID REFERENCES public.students(id) ON DELETE CASCADE,
+    subject_id UUID REFERENCES public.subjects(id) ON DELETE CASCADE,
+    timetable_id UUID REFERENCES public.timetable(id) ON DELETE CASCADE,
+    attendance_date DATE NOT NULL,
+    status public.attendance_status NOT NULL,
+    marked_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+    marked_by VARCHAR(255),
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    UNIQUE(student_id, subject_id, attendance_date)
+);
 
-    -- Batch 2: Practicals/Tutorials
-    UNION ALL
-    SELECT s.id, 2, '14:00', '16:00', 'practical'::public.class_type, 'Moot Court 2', s.course, s.semester, 'B' FROM s_subjects s WHERE s.subject_code = 'LAW101' -- LAW101 Practical B
-    UNION ALL
-    SELECT s.id, 3, '11:00', '12:00', 'tutorial'::public.class_type, 'LH-5', s.course, s.semester, 'A' FROM s_subjects s WHERE s.subject_code = 'LAW103' -- Contract Law Tutorial A
-    UNION ALL
-    SELECT s.id, 3, '11:00', '12:00', 'tutorial'::public.class_type, 'LH-6', s.course, s.semester, 'B' FROM s_subjects s WHERE s.subject_code = 'LAW103' -- Contract Law Tutorial B
-    UNION ALL
-    SELECT s.id, 4, '14:00', '16:00', 'practical'::public.class_type, 'Field Ops', s.course, s.semester, 'A' FROM s_subjects s WHERE s.subject_code = 'MIL102' -- Strategy & Tactics Practical A
-    UNION ALL
-    SELECT s.id, 4, '14:00', '16:00', 'practical'::public.class_type, 'Field Ops', s.course, s.semester, 'C' FROM s_subjects s WHERE s.subject_code = 'MIL102' -- Strategy & Tactics Practical C
-    UNION ALL
-    SELECT s.id, 5, '15:00', '16:30', 'tutorial'::public.class_type, 'MH-3', s.course, s.semester, 'A' FROM s_subjects s WHERE s.subject_code = 'MIL101' -- Military History Tutorial A
+-- Enable Row Level Security
+ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subjects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.timetable ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.attendance ENABLE ROW LEVEL SECURITY;
 
-    -- Batch 3: Exams
-    UNION ALL
-    SELECT s.id, 6, '09:00', '12:00', 'exam'::public.class_type, 'Exam Hall C', s.course, s.semester, 'B' FROM s_subjects s WHERE s.subject_code = 'LAW102' -- Criminal Law Exam B
-    UNION ALL
-    SELECT s.id, 6, '13:00', '16:00', 'exam'::public.class_type, 'Exam Hall D', s.course, s.semester, 'A' FROM s_subjects s WHERE s.subject_code = 'LAW202' -- Corporate Law Exam A
-    UNION ALL
-    SELECT s.id, 6, '13:00', '16:00', 'exam'::public.class_type, 'Exam Hall E', s.course, s.semester, 'B' FROM s_subjects s WHERE s.subject_code = 'LAW202' -- Corporate Law Exam B
+-- Create policies for public access (since this is an admin system)
+CREATE POLICY "Allow all operations on students" ON public.students FOR ALL USING (true);
+CREATE POLICY "Allow all operations on subjects" ON public.subjects FOR ALL USING (true);
+CREATE POLICY "Allow all operations on timetable" ON public.timetable FOR ALL USING (true);
+CREATE POLICY "Allow all operations on attendance" ON public.attendance FOR ALL USING (true);
 
-    -- Batch 4: For new Section D
-    UNION ALL
-    SELECT s.id, 1, '09:00', '10:30', 'lecture'::public.class_type, 'LH-7', s.course, s.semester, 'D' FROM s_subjects s WHERE s.subject_code = 'LAW101' -- LAW101 Lecture D
-    UNION ALL
-    SELECT s.id, 1, '11:00', '12:30', 'lecture'::public.class_type, 'LH-8', s.course, s.semester, 'D' FROM s_subjects s WHERE s.subject_code = 'LAW102' -- LAW102 Lecture D
-    UNION ALL
-    SELECT s.id, 2, '09:00', '10:30', 'lecture'::public.class_type, 'LH-7', s.course, s.semester, 'D' FROM s_subjects s WHERE s.subject_code = 'LAW103' -- LAW103 Lecture D
-) AS new_slots;
+-- Create function to update timestamps
+CREATE OR REPLACE FUNCTION public.update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SET search_path = public;
 
+-- Create triggers for automatic timestamp updates
+CREATE TRIGGER update_students_updated_at
+    BEFORE UPDATE ON public.students
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_updated_at_column();
 
--- 3. INSERT 100 NEW ATTENDANCE RECORDS
+CREATE TRIGGER update_subjects_updated_at
+    BEFORE UPDATE ON public.subjects
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_updated_at_column();
 
--- Use a cross join to generate combinations of students, timetable slots, and dates
-WITH s_students AS (
-    SELECT id, student_id, course, semester, section FROM public.students
-    WHERE student_id LIKE 'ALC%' -- Target all students
-),
-s_timetable AS (
-    -- Target only non-exam timetable slots
-    SELECT tt.id, tt.subject_id, tt.course, tt.semester, tt.section, tt.class_type
-    FROM public.timetable tt
-    WHERE tt.class_type <> 'exam'
-),
-student_timetable_map AS (
-    -- Map students to their relevant timetable slots
-    SELECT
-        stu.id AS student_id,
-        tt.id AS timetable_id,
-        tt.subject_id
-    FROM s_students stu
-    JOIN s_timetable tt ON stu.course = tt.course AND stu.semester = tt.semester AND stu.section = tt.section
-    -- Limit the number of mapped combinations to control the final record count
-    LIMIT 20
-)
-INSERT INTO public.attendance (student_id, subject_id, timetable_id, attendance_date, status, marked_by)
-SELECT
-    m.student_id,
-    m.subject_id,
-    m.timetable_id,
-    -- Generate dates across four weeks in October 2025
-    '2025-10-01'::date + (series.i / 5)::int AS attendance_date,
-    CASE (RANDOM() * 10)::int
-        WHEN 0 THEN 'absent'::public.attendance_status  -- ~10% absent
-        WHEN 1 THEN 'late'::public.attendance_status    -- ~10% late
-        ELSE 'present'::public.attendance_status        -- ~80% present
-    END AS status,
-    'AutoGen Instructor' AS marked_by
-FROM student_timetable_map m
-CROSS JOIN generate_series(1, 100) AS series(i) -- Creates 20 mapped combinations * 5 distinct dates = 100 records
-WHERE (series.i % 5 = 0) -- Select only 5 dates for each mapped student-timetable pair
-LIMIT 100;
+CREATE TRIGGER update_timetable_updated_at
+    BEFORE UPDATE ON public.timetable
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_updated_at_column();
 
--- Final confirmation message
-SELECT 
-    (SELECT COUNT(id) FROM public.students WHERE student_id NOT LIKE 'ALC00%' AND student_id NOT IN ('ALC010','ALC011','ALC012')) AS new_students_count,
-    (SELECT COUNT(id) FROM public.timetable WHERE created_at > (now() - interval '1 second')) AS new_timetable_count, -- Approximate count of new timetable slots
-    (SELECT COUNT(id) FROM public.attendance WHERE created_at > (now() - interval '1 second')) AS new_attendance_count, -- Approximate count of new attendance records
-    'Bulk data insertion complete.' AS Status;
+CREATE TRIGGER update_attendance_updated_at
+    BEFORE UPDATE ON public.attendance
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_updated_at_column();
+
+-- Insert sample data
+INSERT INTO public.subjects (subject_code, subject_name, credits, course, semester) VALUES
+('LAW101', 'Constitutional Law', 4, 'LLB', 1),
+('LAW102', 'Criminal Law', 4, 'LLB', 1),
+('LAW103', 'Contract Law', 3, 'LLB', 1),
+('LAW201', 'Administrative Law', 4, 'LLB', 2),
+('LAW202', 'Corporate Law', 3, 'LLB', 2),
+('MIL101', 'Military History', 3, 'Military Studies', 1),
+('MIL102', 'Strategy and Tactics', 4, 'Military Studies', 1);
+
+INSERT INTO public.students (student_id, name, email, course, semester, section) VALUES
+('ALC001', 'Cadet John Smith', 'john.smith@armylaw.edu', 'LLB', 1, 'A'),
+('ALC002', 'Cadet Sarah Johnson', 'sarah.johnson@armylaw.edu', 'LLB', 1, 'A'),
+('ALC003', 'Cadet Michael Brown', 'michael.brown@armylaw.edu', 'LLB', 2, 'B'),
+('ALC004', 'Cadet Emily Davis', 'emily.davis@armylaw.edu', 'Military Studies', 1, 'A'),
+('ALC005', 'Cadet Robert Wilson', 'robert.wilson@armylaw.edu', 'LLB', 1, 'B');
+
+INSERT INTO public.timetable (subject_id, day_of_week, start_time, end_time, class_type, room_number, course, semester, section) VALUES
+((SELECT id FROM public.subjects WHERE subject_code = 'LAW101'), 1, '09:00', '10:30', 'lecture', 'LH-1', 'LLB', 1, 'A'),
+((SELECT id FROM public.subjects WHERE subject_code = 'LAW102'), 1, '11:00', '12:30', 'lecture', 'LH-2', 'LLB', 1, 'A'),
+((SELECT id FROM public.subjects WHERE subject_code = 'LAW103'), 2, '09:00', '10:30', 'lecture', 'LH-1', 'LLB', 1, 'A'),
+((SELECT id FROM public.subjects WHERE subject_code = 'LAW201'), 3, '14:00', '15:30', 'lecture', 'LH-3', 'LLB', 2, 'B'),
+((SELECT id FROM public.subjects WHERE subject_code = 'MIL101'), 4, '10:00', '11:30', 'lecture', 'MH-1', 'Military Studies', 1, 'A');
