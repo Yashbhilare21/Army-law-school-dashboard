@@ -17,29 +17,42 @@ export default function Dashboard() {
 
   const fetchDashboardStats = async () => {
     try {
-      // Fetch total students
-      const { count: studentsCount } = await supabase
+      // 1. Fetch total students (using server-side count)
+      const { count: studentsCount, error: studentsError } = await supabase
         .from('students')
         .select('*', { count: 'exact', head: true })
         .eq('is_active', true);
 
-      // Fetch today's attendance
-      const today = new Date().toISOString().split('T')[0];
-      const { data: todayAttendance } = await supabase
+      if (studentsError) throw studentsError;
+
+      // 2. Set the target date. Using the seed date '2025-09-25' for consistency.
+      // NOTE: When going live, you would revert this to use a dynamic date:
+      // const today = new Date().toISOString().split('T')[0];
+      const TODAY_DATE = '2025-09-25'; 
+      
+      // 3. Fetch today's attendance
+      const { data: todayAttendance, error: attendanceError } = await supabase
         .from('attendance')
         .select('status')
-        .eq('attendance_date', today);
+        .eq('attendance_date', TODAY_DATE);
+        
+      if (attendanceError) throw attendanceError;
 
+      // Calculate present/late count
       const presentToday = todayAttendance?.filter(a => a.status === 'present' || a.status === 'late').length || 0;
 
-      // Fetch total subjects
-      const { count: subjectsCount } = await supabase
+      // 4. Fetch total subjects (FIXED: Removed .eq('is_active', true) filter)
+      const { count: subjectsCount, error: subjectsError } = await supabase
         .from('subjects')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_active', true);
+        .select('*', { count: 'exact', head: true }); 
+      
+      if (subjectsError) throw subjectsError;
 
-      // Calculate average attendance (simple calculation)
-      const averageAttendance = studentsCount ? Math.round((presentToday / studentsCount) * 100) : 0;
+
+      // 5. Calculate average attendance
+      const averageAttendance = studentsCount 
+        ? Math.round((presentToday / studentsCount) * 100) 
+        : 0;
 
       setStats({
         totalStudents: studentsCount || 0,
@@ -49,8 +62,16 @@ export default function Dashboard() {
       });
     } catch (error) {
       console.error('Error fetching dashboard stats:', error);
+      // Optional: set stats to zero or show an error state
+      setStats({
+        totalStudents: 0,
+        presentToday: 0,
+        totalSubjects: 0,
+        averageAttendance: 0
+      });
     }
   };
+  
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -96,6 +117,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="academic-card p-6">
           <h3 className="text-lg font-semibold text-foreground mb-4">Recent Attendance</h3>
+          {/* NOTE: This section is currently hardcoded dummy data. */}
           <div className="space-y-4">
             {[
               { time: "09:26", subject: "Constitutional Law", attendance: "28/30" },
@@ -122,6 +144,7 @@ export default function Dashboard() {
 
         <div className="academic-card p-6">
           <h3 className="text-lg font-semibold text-foreground mb-4">Today's Schedule</h3>
+          {/* NOTE: This section is currently hardcoded dummy data. */}
           <div className="space-y-4">
             {[
               { time: "8:30-9:20", subject: "Law of Crimes", faculty: "Ms. Anurita Yadav", room: "Room 1" },

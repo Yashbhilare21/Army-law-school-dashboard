@@ -35,10 +35,17 @@ export function AdminSidebar() {
         <div className="flex items-center justify-between">
           {!collapsed && (
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center">
-                <span className="text-primary-foreground font-bold text-sm">AC</span>
+              {/* CLEANED CONTAINER: No background, no border. Logo image stands alone. */}
+              <div className="flex items-center justify-center">
+                <img
+                  src="/ncs-logo.png" // Using your specified NCS logo path
+                  alt="NCS Logo"
+                  className="w-8 h-8" // Ensure logo takes up the space intended
+                />
               </div>
+
               <div>
+                {/* REVERTED TEXT to the original branding */}
                 <h2 className="font-semibold text-sidebar-foreground">Army Law College</h2>
                 <p className="text-xs text-sidebar-foreground/70">Admin Panel</p>
               </div>
@@ -46,7 +53,12 @@ export function AdminSidebar() {
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="p-2 rounded-lg hover:bg-sidebar-accent transition-smooth"
+            // --- FIX APPLIED HERE ---
+            // Added explicit transition-transform and used a rotation class based on state
+            className={cn(
+                "p-2 rounded-lg hover:bg-sidebar-accent transition-transform duration-300 ease-in-out",
+                collapsed ? "rotate-0" : "rotate-180" // Rotates 180 degrees when expanded, 0 when collapsed
+            )}
           >
             {collapsed ? (
               <Menu className="w-4 h-4 text-sidebar-foreground" />

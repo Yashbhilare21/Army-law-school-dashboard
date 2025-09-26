@@ -107,27 +107,3 @@ CREATE TRIGGER update_attendance_updated_at
     BEFORE UPDATE ON public.attendance
     FOR EACH ROW
     EXECUTE FUNCTION public.update_updated_at_column();
-
--- Insert sample data
-INSERT INTO public.subjects (subject_code, subject_name, credits, course, semester) VALUES
-('LAW101', 'Constitutional Law', 4, 'LLB', 1),
-('LAW102', 'Criminal Law', 4, 'LLB', 1),
-('LAW103', 'Contract Law', 3, 'LLB', 1),
-('LAW201', 'Administrative Law', 4, 'LLB', 2),
-('LAW202', 'Corporate Law', 3, 'LLB', 2),
-('MIL101', 'Military History', 3, 'Military Studies', 1),
-('MIL102', 'Strategy and Tactics', 4, 'Military Studies', 1);
-
-INSERT INTO public.students (student_id, name, email, course, semester, section) VALUES
-('ALC001', 'Cadet John Smith', 'john.smith@armylaw.edu', 'LLB', 1, 'A'),
-('ALC002', 'Cadet Sarah Johnson', 'sarah.johnson@armylaw.edu', 'LLB', 1, 'A'),
-('ALC003', 'Cadet Michael Brown', 'michael.brown@armylaw.edu', 'LLB', 2, 'B'),
-('ALC004', 'Cadet Emily Davis', 'emily.davis@armylaw.edu', 'Military Studies', 1, 'A'),
-('ALC005', 'Cadet Robert Wilson', 'robert.wilson@armylaw.edu', 'LLB', 1, 'B');
-
-INSERT INTO public.timetable (subject_id, day_of_week, start_time, end_time, class_type, room_number, course, semester, section) VALUES
-((SELECT id FROM public.subjects WHERE subject_code = 'LAW101'), 1, '09:00', '10:30', 'lecture', 'LH-1', 'LLB', 1, 'A'),
-((SELECT id FROM public.subjects WHERE subject_code = 'LAW102'), 1, '11:00', '12:30', 'lecture', 'LH-2', 'LLB', 1, 'A'),
-((SELECT id FROM public.subjects WHERE subject_code = 'LAW103'), 2, '09:00', '10:30', 'lecture', 'LH-1', 'LLB', 1, 'A'),
-((SELECT id FROM public.subjects WHERE subject_code = 'LAW201'), 3, '14:00', '15:30', 'lecture', 'LH-3', 'LLB', 2, 'B'),
-((SELECT id FROM public.subjects WHERE subject_code = 'MIL101'), 4, '10:00', '11:30', 'lecture', 'MH-1', 'Military Studies', 1, 'A');

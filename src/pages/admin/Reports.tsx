@@ -9,6 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 
+// --- INTERFACES ---
+
 interface AttendanceReport {
   student_id: string;
   student_name: string;
@@ -31,77 +33,84 @@ interface SubjectReport {
   average_attendance: number;
 }
 
+// --- DATE INITIALIZATION ---
+
+// Helper to format date as YYYY-MM-DD
+const formatDate = (date: Date) => date.toISOString().split('T')[0];
+
+// *** FIX START: INITIAL END DATE IS NOW THE REAL CURRENT DATE ***
+const TODAY_DATE = formatDate(new Date());
+
+// Function to calculate a date 30 days ago from the CURRENT DATE
+const calculateOneMonthAgo = () => {
+  const date = new Date();
+  date.setDate(date.getDate() - 30);
+  return formatDate(date);
+};
+
+const INITIAL_END_DATE = TODAY_DATE; // Default end date is always today
+const INITIAL_START_DATE = calculateOneMonthAgo(); // Default start date is 30 days ago
+// *** FIX END ***
+
+// --- REACT COMPONENT ---
+
 export default function Reports() {
   const [attendanceReports, setAttendanceReports] = useState<AttendanceReport[]>([]);
   const [subjectReports, setSubjectReports] = useState<SubjectReport[]>([]);
-  const [startDate, setStartDate] = useState(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  
+  // Initialize state with the corrected constants
+  const [startDate, setStartDate] = useState(INITIAL_START_DATE);
+  const [endDate, setEndDate] = useState(INITIAL_END_DATE);
+  
   const [selectedSubject, setSelectedSubject] = useState('');
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
+  // Fetch reports on initial load and when date/subject filters change
   useEffect(() => {
     fetchReports();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate, endDate, selectedSubject]);
 
   const fetchReports = async () => {
     try {
       setLoading(true);
 
-      // Fetch student attendance reports
-      const { data: attendanceData, error: attendanceError } = await supabase
-        .rpc('get_attendance_reports', {
-          start_date: startDate,
-          end_date: endDate,
-          subject_filter: selectedSubject || null
-        });
-
-      if (attendanceError) {
-        console.warn('RPC function not found, using basic query');
-        // Fallback to basic query if RPC doesn't exist
-        const { data: basicData, error: basicError } = await supabase
-          .from('attendance')
-          .select(`
+      // --- 1. Fetch student attendance reports (Range: startDate to endDate) ---
+      const { data: basicData, error: basicError } = await supabase
+        .from('attendance')
+        .select(`
             *,
             students (student_id, name),
             subjects (subject_code, subject_name)
           `)
-          .gte('attendance_date', startDate)
-          .lte('attendance_date', endDate);
+        .gte('attendance_date', startDate)
+        .lte('attendance_date', endDate)
+        .ilike('subjects.subject_code', selectedSubject ? `%${selectedSubject}%` : '%');
 
-        if (basicError) throw basicError;
-        
-        // Process the data manually
-        const processedData = processAttendanceData(basicData || []);
-        setAttendanceReports(processedData);
-      } else {
-        setAttendanceReports(attendanceData || []);
-      }
 
-      // Fetch subject reports for today
-      const { data: subjectData, error: subjectError } = await supabase
-        .rpc('get_subject_reports', {
-          report_date: endDate
-        });
+      if (basicError) throw basicError;
 
-      if (subjectError) {
-        console.warn('Subject reports RPC not found, using basic query');
-        // Fallback query
-        const { data: basicSubjectData, error: basicSubjectError } = await supabase
-          .from('attendance')
-          .select(`
+      const processedData = processAttendanceData(basicData || []);
+      setAttendanceReports(processedData);
+
+      // --- 2. Fetch subject reports (Exact Date: endDate) ---
+      // This query will now use the current date from the state
+      console.log("Querying Subject Report for Date:", endDate); 
+      
+      const { data: basicSubjectData, error: basicSubjectError } = await supabase
+        .from('attendance')
+        .select(`
             *,
-            subjects (subject_code, subject_name)
+            subjects!inner (subject_code, subject_name) 
           `)
-          .eq('attendance_date', endDate);
+        .eq('attendance_date', endDate); 
 
-        if (basicSubjectError) throw basicSubjectError;
-        
-        const processedSubjectData = processSubjectData(basicSubjectData || []);
-        setSubjectReports(processedSubjectData);
-      } else {
-        setSubjectReports(subjectData || []);
-      }
+      if (basicSubjectError) throw basicSubjectError;
+
+      const processedSubjectData = processSubjectData(basicSubjectData || []);
+      setSubjectReports(processedSubjectData);
+
 
     } catch (error) {
       console.error('Error fetching reports:', error);
@@ -115,15 +124,20 @@ export default function Reports() {
     }
   };
 
+  // --- DATA PROCESSING LOGIC (Process Subject Data made robust) ---
+
   const processAttendanceData = (data: any[]): AttendanceReport[] => {
     const grouped = data.reduce((acc, record) => {
       const key = `${record.student_id}-${record.subject_id}`;
+
+      if (!record.students || !record.subjects) return acc;
+
       if (!acc[key]) {
         acc[key] = {
-          student_id: record.students?.student_id || '',
-          student_name: record.students?.name || '',
-          subject_code: record.subjects?.subject_code || '',
-          subject_name: record.subjects?.subject_name || '',
+          student_id: record.students.student_id,
+          student_name: record.students.name,
+          subject_code: record.subjects.subject_code,
+          subject_name: record.subjects.subject_name,
           total_classes: 0,
           present_count: 0,
           absent_count: 0,
@@ -131,15 +145,17 @@ export default function Reports() {
           attendance_percentage: 0
         };
       }
-      
+
       acc[key].total_classes += 1;
       if (record.status === 'present') acc[key].present_count += 1;
       else if (record.status === 'absent') acc[key].absent_count += 1;
       else if (record.status === 'late') acc[key].late_count += 1;
-      
-      acc[key].attendance_percentage = 
-        ((acc[key].present_count + acc[key].late_count) / acc[key].total_classes) * 100;
-      
+
+      // Calculate percentage based on (Present + Late) / Total Classes
+      acc[key].attendance_percentage = acc[key].total_classes > 0
+        ? ((acc[key].present_count + acc[key].late_count) / acc[key].total_classes) * 100
+        : 0;
+
       return acc;
     }, {});
 
@@ -148,11 +164,17 @@ export default function Reports() {
 
   const processSubjectData = (data: any[]): SubjectReport[] => {
     const grouped = data.reduce((acc, record) => {
-      const key = record.subject_id;
-      if (!acc[key]) {
-        acc[key] = {
-          subject_code: record.subjects?.subject_code || '',
-          subject_name: record.subjects?.subject_name || '',
+      // Safely access subject information
+      const subjectCode = record.subjects?.subject_code;
+      const subjectName = record.subjects?.subject_name;
+
+      // Ensure subject data exists before processing
+      if (!subjectCode || !subjectName) return acc;
+
+      if (!acc[subjectCode]) {
+        acc[subjectCode] = {
+          subject_code: subjectCode,
+          subject_name: subjectName,
           total_students: 0,
           present_today: 0,
           absent_today: 0,
@@ -160,20 +182,25 @@ export default function Reports() {
           average_attendance: 0
         };
       }
-      
-      acc[key].total_students += 1;
-      if (record.status === 'present') acc[key].present_today += 1;
-      else if (record.status === 'absent') acc[key].absent_today += 1;
-      else if (record.status === 'late') acc[key].late_today += 1;
-      
-      acc[key].average_attendance = 
-        ((acc[key].present_today + acc[key].late_today) / acc[key].total_students) * 100;
-      
+
+      // Count the number of student records for this subject today
+      acc[subjectCode].total_students += 1;
+      if (record.status === 'present') acc[subjectCode].present_today += 1;
+      else if (record.status === 'absent') acc[subjectCode].absent_today += 1;
+      else if (record.status === 'late') acc[subjectCode].late_today += 1;
+
+      // Calculate percentage based on (Present + Late) / Total Students (Records)
+      acc[subjectCode].average_attendance = acc[subjectCode].total_students > 0
+        ? ((acc[subjectCode].present_today + acc[subjectCode].late_today) / acc[subjectCode].total_students) * 100
+        : 0;
+
       return acc;
     }, {});
 
     return Object.values(grouped);
   };
+
+  // --- EXPORT LOGIC ---
 
   const exportReport = (type: string) => {
     const data = type === 'student' ? attendanceReports : subjectReports;
@@ -183,7 +210,8 @@ export default function Reports() {
 
   const convertToCSV = (data: any[]) => {
     if (data.length === 0) return '';
-    
+
+    // Simple implementation for demonstration
     const headers = Object.keys(data[0]).join(',');
     const rows = data.map(row => Object.values(row).join(','));
     return [headers, ...rows].join('\n');
@@ -198,6 +226,21 @@ export default function Reports() {
     a.click();
     window.URL.revokeObjectURL(url);
   };
+
+  // --- STATS CALCULATION ---
+
+  const totalClasses = attendanceReports.reduce((sum, r) => sum + r.total_classes, 0);
+  const totalPresent = attendanceReports.reduce((sum, r) => sum + r.present_count, 0);
+  const totalLate = attendanceReports.reduce((sum, r) => sum + r.late_count, 0);
+  const totalAbsent = attendanceReports.reduce((sum, r) => sum + r.absent_count, 0);
+  const overallAttendance = totalClasses > 0 ? ((totalPresent + totalLate) / totalClasses) * 100 : 0;
+
+  // Calculate days range dynamically
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const diffTime = Math.abs(end.getTime() - start.getTime());
+  const daysRange = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
 
   if (loading) {
     return (
@@ -258,11 +301,15 @@ export default function Reports() {
                 className="w-full px-3 py-2 border border-border rounded-md bg-background text-foreground"
               >
                 <option value="">All Subjects</option>
-                {subjectReports.map((subject) => (
-                  <option key={subject.subject_code} value={subject.subject_code}>
-                    {subject.subject_code} - {subject.subject_name}
-                  </option>
-                ))}
+                {/* Populate from all available subjects in the report data for filtering */}
+                {Array.from(new Set(attendanceReports.map(r => r.subject_code))).map((code) => {
+                  const subject = attendanceReports.find(r => r.subject_code === code);
+                  return (
+                    <option key={code} value={code}>
+                      {code} - {subject?.subject_name || 'N/A'}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div className="flex items-end">
@@ -283,8 +330,8 @@ export default function Reports() {
                 <Users className="w-6 h-6 text-primary" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-foreground">{attendanceReports.length}</p>
-                <p className="text-muted-foreground text-sm">Total Records</p>
+                <p className="text-2xl font-bold text-foreground">{totalPresent + totalLate + totalAbsent}</p>
+                <p className="text-muted-foreground text-sm">Total Records Marked</p>
               </div>
             </div>
           </CardContent>
@@ -298,11 +345,9 @@ export default function Reports() {
               </div>
               <div>
                 <p className="text-2xl font-bold text-foreground">
-                  {attendanceReports.length > 0 
-                    ? Math.round(attendanceReports.reduce((acc, r) => acc + r.attendance_percentage, 0) / attendanceReports.length)
-                    : 0}%
+                  {overallAttendance.toFixed(1)}%
                 </p>
-                <p className="text-muted-foreground text-sm">Avg Attendance</p>
+                <p className="text-muted-foreground text-sm">Overall Attendance</p>
               </div>
             </div>
           </CardContent>
@@ -316,7 +361,7 @@ export default function Reports() {
               </div>
               <div>
                 <p className="text-2xl font-bold text-foreground">{subjectReports.length}</p>
-                <p className="text-muted-foreground text-sm">Active Subjects</p>
+                <p className="text-muted-foreground text-sm">Subjects Active Today</p>
               </div>
             </div>
           </CardContent>
@@ -329,9 +374,7 @@ export default function Reports() {
                 <Calendar className="w-6 h-6 text-info" />
               </div>
               <div>
-                <p className="text-2xl font-bold text-foreground">
-                  {Math.ceil((new Date(endDate).getTime() - new Date(startDate).getTime()) / (1000 * 60 * 60 * 24))}
-                </p>
+                <p className="text-2xl font-bold text-foreground">{daysRange}</p>
                 <p className="text-muted-foreground text-sm">Days Range</p>
               </div>
             </div>
@@ -403,7 +446,7 @@ export default function Reports() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge 
+                        <Badge
                           variant={report.attendance_percentage >= 75 ? "default" : "destructive"}
                           className={report.attendance_percentage >= 75 ? "bg-success text-white" : ""}
                         >
@@ -414,6 +457,9 @@ export default function Reports() {
                   ))}
                 </TableBody>
               </Table>
+              {attendanceReports.length === 0 && (
+                <div className="text-center py-8 text-muted-foreground">No student records found for the selected date range and filter.</div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -467,7 +513,7 @@ export default function Reports() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge 
+                        <Badge
                           variant={report.average_attendance >= 75 ? "default" : "destructive"}
                           className={report.average_attendance >= 75 ? "bg-success text-white" : ""}
                         >
@@ -478,6 +524,9 @@ export default function Reports() {
                   ))}
                 </TableBody>
               </Table>
+              {subjectReports.length === 0 && (
+                <div className="text-center py-8 text-muted-foreground">No class attendance was recorded for {endDate}.</div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
