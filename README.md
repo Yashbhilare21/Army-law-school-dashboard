@@ -14,7 +14,7 @@
 
 ## 🌐 Live Demo
 
-Frontend: **[https://ncs-army-school-app.vercel.app/login](https://ncs-army-school-app.vercel.app/login)**
+Frontend: **[https://ncs-army-school-app.vercel.app/login](https://ncs-army-school-app.vercel.app)**
 
 ---
 
