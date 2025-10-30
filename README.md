@@ -15,7 +15,6 @@
 ## 🌐 Live Demo
 
 Frontend: **[https://ncs-army-school-app.vercel.app/login](https://ncs-army-school-app.vercel.app/login)**
-Backend API: **[Insert Backend API URL here, e.g., https://armyschoolapi.onrender.com]**
 
 ---
 
