@@ -166,7 +166,7 @@ This project is licensed under the **MIT License**.
 
 ## 👨‍💻 Author
 
-Developed by **[Yash Bhilare]** – Nucleosys Tech
+Developed by **[Yash Bhilare](https://www.linkedin.com/in/yash-bhilare/)** – Nucleosys Tech
 
 📧 **Email:** yashbhilare209@gmail.com
 
