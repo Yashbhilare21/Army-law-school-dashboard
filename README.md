@@ -169,6 +169,7 @@ This project is licensed under the **MIT License**.
 Developed by **[Yash Bhilare]** – Nucleosys Tech
 
 📧 **Email:** yashbhilare209@gmail.com
+
 🌐 **Live Demo:** [https://ncs-army-school-app.vercel.app/login](https://ncs-army-school-app.vercel.app/login)
 
 ⭐ If you found this project helpful, please give it a **star** on GitHub!
